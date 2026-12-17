@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Barbell bar -->
+    <path
+        android:fillColor="#E2F1EE"
+        android:pathData="M30,52h48v4h-48z" />
+    <!-- Left plates -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M24,41h6v26h-6z" />
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M18,45h5v18h-5z" />
+    <!-- Right plates -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M78,41h6v26h-6z" />
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M85,45h5v18h-5z" />
+    <!-- Heartbeat pulse line overlay -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,54 L41,54 L46,41 L52,66 L58,46 L63,54 L80,54"
+        android:strokeColor="#FF6B6B"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+</vector>

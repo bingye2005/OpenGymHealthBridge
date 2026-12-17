@@ -1,0 +1,28 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Android Studio / Local SDK
+local.properties
+.idea/
+*.iml
+*.hprof
+captures/
+
+# Build artifacts & personal local outputs
+dist/
+synced_data/
+plans/
+publish/
+
+# Cloud sync secrets & local config (keep templates only)
+cloud-sync/.sync-credentials.json
+cloud-sync/wrangler.jsonc
+cloud-sync/node_modules/
+cloud-sync/.wrangler/
+
+# OS
+.DS_Store
+Thumbs.db
