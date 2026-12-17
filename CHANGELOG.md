@@ -1,5 +1,11 @@
 # 更新日志 (Changelog)
 
+## v1.3.0
+- **新增应用内自动检测与一键更新**：
+  - 启动时每 6 小时自动检测 GitHub Releases 新版本（也可在「设置 → 6. 应用版本与在线更新」随时手动检查，支持关闭自动检测或忽略指定版本）；
+  - 底部「设置」图标自动显示红点角标提示，弹窗展示更新日志与安装包体积，支持**应用内实时进度下载**、取消下载、ZIP/APK 文件头校验与 Android 8+ 安装授权引导；
+  - 可选配置 GitHub 下载加速镜像前缀，并提供「浏览器打开」兜底。
+
 ## v1.2.1
 - **修复启动并发自动同步竞态**：`refreshHealthConnect()` 与 `reloadOpenGymFolder()` 改为在启动协程前同步置位加载状态，`maybeAutoSyncToCloud()` 会等待 Health Connect 与 openGym 双方数据全部就绪后再触发自动同步，避免先上传半成品快照被 5 秒防抖拦截。
 - **开源脱敏与公开版整理**：移除默认示例域名与个人测试密钥，完善 MIT 开源协议、Cloudflare 部署模板与 GitHub Actions CI。

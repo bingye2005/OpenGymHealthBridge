@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.fitbridge.opengymhealth.BuildConfig
 import com.fitbridge.opengymhealth.androiddata.HealthConnectRepository
 import com.fitbridge.opengymhealth.data.InputSanitizer
 import com.fitbridge.opengymhealth.model.AppSettings
@@ -67,6 +68,8 @@ fun SettingsScreen(
     onRunDiagnostic: () -> Unit,
     onTestCloudSync: () -> Unit,
     onSyncCloudNow: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -78,6 +81,7 @@ fun SettingsScreen(
     var syncUrlDraft by remember(state.settings.syncUrl) { mutableStateOf(state.settings.syncUrl) }
     var syncTokenDraft by remember(state.settings.syncToken) { mutableStateOf(state.settings.syncToken) }
     var maxHrDraft by remember(state.settings.maxHr) { mutableStateOf(state.settings.maxHr.toString()) }
+    var updateMirrorDraft by remember(state.settings.updateMirrorPrefix) { mutableStateOf(state.settings.updateMirrorPrefix) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -438,6 +442,78 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+        }
+
+        // 6. App Version & In-App Self-Update
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("6. 应用版本与在线更新", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "当前版本：v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.updateStatusText.isNotBlank()) {
+                        Text(
+                            text = state.updateStatusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TealBright
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("启动时自动检查 GitHub 新版本", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = state.settings.autoCheckUpdates,
+                            onCheckedChange = { checked -> onUpdateSettings { s -> s.copy(autoCheckUpdates = checked) } }
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = updateMirrorDraft,
+                        onValueChange = { raw ->
+                            val cleanedDraft = raw.filter { ch -> ch.code in 0x21..0x7E }
+                            updateMirrorDraft = cleanedDraft
+                            onUpdateSettings { s -> s.copy(updateMirrorPrefix = InputSanitizer.sanitizeUrl(cleanedDraft)) }
+                        },
+                        label = { Text("GitHub 下载加速前缀（国内可选，留空直连）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onCheckUpdate,
+                            enabled = !state.isCheckingUpdate,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (state.isCheckingUpdate) {
+                                CircularProgressIndicator(modifier = Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text("检查中...")
+                            } else {
+                                Text("检查更新")
+                            }
+                        }
+                        if (state.availableUpdate != null) {
+                            Button(
+                                onClick = onOpenUpdateDialog,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("更新至 ${state.availableUpdate.tagName}")
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -2,7 +2,7 @@
 
 [![Android CI](https://img.shields.io/badge/Android-minSdk%2028%20%7C%20targetSdk%2036-3DDC84?logo=android&logoColor=white)](.github/workflows/android-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/Release-v1.2.1-teal)](CHANGELOG.md)
+[![Latest Release](https://img.shields.io/badge/Release-v1.3.0-teal)](CHANGELOG.md)
 
 **不用在手表上装任何第三方 App**，把 **智能手表（经 Android Health Connect）的高频生理数据** 与开源力量训练工具 **[openGym](https://github.com/DuarteSantos8/openGym)** 的 **精确训练组/重量记录** 按时间轴融合对齐，精准切出**每一组动作的发力心率与组间回落**，并一键打包交给 AI（Gemini 等大模型）做 NSCA-CSCS 视角深度复盘。
 
@@ -37,6 +37,8 @@
   - 附带一键自建模板 [`cloud-sync/`](cloud-sync/README.md)，让桌面端 AI 或脚本可直接拉取你刚同步好的训练报告。
 - **7 天真机原始数据自检 (Diagnostic Dump)**
   - 内置一键体检面板，打印各 Health Connect 权限状态、数据源包名、睡眠原始分段、热量去重对比以及 openGym 字段覆盖率。
+- **应用内自动检查与一键下载安装 (`v1.3.0`)**
+  - 自动检查 GitHub Releases 最新正式版，弹窗展示更新日志、应用内实时进度下载、APK 完整性校验与系统安装引导（国内网络可在设置页选填下载加速前缀）。
 
 ---
 
@@ -84,6 +86,7 @@
   ```bash
   ./gradlew :app:testDebugUnitTest :app:assembleDebug
   ```
+- **签名一致提示（针对应用内更新）**：应用内下载覆盖安装要求新旧 APK 使用同一签名证书；从本地机器发布的 Debug/Release 包或使用同一 keystore 签名的后续版本可直接原地覆盖更新。
 - **Windows 中文路径提示**：若项目路径包含非 ASCII 字符导致 AGP 报错，可先挂载虚拟盘符再构建：
   ```powershell
   subst Y: "<项目根目录>"

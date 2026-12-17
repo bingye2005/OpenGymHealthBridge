@@ -1,25 +1,44 @@
 package com.fitbridge.opengymhealth
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,10 +47,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fitbridge.opengymhealth.androiddata.HealthConnectAvailability
 import com.fitbridge.opengymhealth.androiddata.HealthConnectRepository
+import com.fitbridge.opengymhealth.data.AppReleaseInfo
+import com.fitbridge.opengymhealth.ui.MainUiState
 import com.fitbridge.opengymhealth.ui.MainViewModel
 import com.fitbridge.opengymhealth.ui.screens.DashboardScreen
 import com.fitbridge.opengymhealth.ui.screens.GeminiScreen
@@ -115,7 +138,11 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = currentTab == 3,
                                 onClick = { currentTab = 3 },
-                                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                icon = {
+                                    BadgedBox(badge = { if (state.availableUpdate != null) Badge() }) {
+                                        Icon(Icons.Rounded.Settings, contentDescription = null)
+                                    }
+                                },
                                 label = { Text("设置") }
                             )
                         }
@@ -161,14 +188,168 @@ class MainActivity : ComponentActivity() {
                                 onRunDiagnostic = vm::runDiagnosticDump,
                                 onTestCloudSync = vm::testCloudSync,
                                 onSyncCloudNow = { vm.syncToCloud(includeDiagnostic = true, silent = false) },
+                                onCheckUpdate = { vm.checkForUpdates(manual = true) },
+                                onOpenUpdateDialog = vm::openUpdateDialog,
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
                             )
                         }
                     }
+
+                    val release = state.availableUpdate
+                    if (state.showUpdateDialog && release != null) {
+                        AppUpdateDialog(
+                            release = release,
+                            state = state,
+                            onDownload = vm::startDownloadUpdate,
+                            onCancelDownload = vm::cancelDownloadUpdate,
+                            onInstall = vm::installDownloadedApk,
+                            onOpenBrowser = {
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+                                }
+                            },
+                            onIgnore = vm::ignoreAvailableUpdate,
+                            onDismiss = vm::dismissUpdateDialog
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AppUpdateDialog(
+    release: AppReleaseInfo,
+    state: MainUiState,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onIgnore: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sizeLabel = if (release.assetSizeBytes > 0L) {
+        String.format(" · 安装包约 %.1f MB", release.assetSizeBytes / (1024.0 * 1024.0))
+    } else ""
+
+    AlertDialog(
+        onDismissRequest = { if (!state.isDownloadingUpdate) onDismiss() },
+        title = {
+            Text(
+                text = "发现新版本 ${release.tagName}",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "当前版本 v${BuildConfig.VERSION_NAME}$sizeLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (release.releaseNotes.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = release.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                if (state.isDownloadingUpdate) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (state.updateTotalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { state.updateDownloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val dlMb = state.updateDownloadedBytes / (1024.0 * 1024.0)
+                            val totMb = state.updateTotalBytes / (1024.0 * 1024.0)
+                            val pct = (state.updateDownloadProgress * 100f).toInt().coerceIn(0, 100)
+                            Text(
+                                text = String.format("正在下载：%.1f / %.1f MB (%d%%)", dlMb, totMb, pct),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            val dlMb = state.updateDownloadedBytes / (1024.0 * 1024.0)
+                            Text(
+                                text = String.format("正在下载：%.1f MB...", dlMb),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                } else if (state.updateStatusText.isNotBlank() && state.downloadedApkPath == null) {
+                    Text(
+                        text = state.updateStatusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (state.needsInstallPermission) {
+                    Text(
+                        text = "提示：请在系统设置开启「允许安装未知应用」后返回此处点击「立即安装」。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                state.isDownloadingUpdate -> {
+                    OutlinedButton(onClick = onCancelDownload) {
+                        Text("取消下载")
+                    }
+                }
+                state.downloadedApkPath != null -> {
+                    Button(onClick = onInstall) {
+                        Text("立即安装")
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onDownload,
+                        enabled = release.downloadUrl.isNotBlank()
+                    ) {
+                        Text("立即下载更新")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!state.isDownloadingUpdate) {
+                if (state.downloadedApkPath != null) {
+                    TextButton(onClick = onDismiss) {
+                        Text("稍后")
+                    }
+                } else {
+                    Column {
+                        OutlinedButton(onClick = onOpenBrowser) {
+                            Text("浏览器打开")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = onIgnore) {
+                            Text("忽略此版本")
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("稍后")
+                        }
+                    }
+                }
+            }
+        }
+    )
 }

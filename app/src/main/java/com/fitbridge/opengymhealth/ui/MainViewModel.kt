@@ -6,12 +6,14 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitbridge.opengymhealth.BuildConfig
+import com.fitbridge.opengymhealth.androiddata.AppUpdateManager
 import com.fitbridge.opengymhealth.androiddata.CloudSyncClient
 import com.fitbridge.opengymhealth.androiddata.GeminiClient
 import com.fitbridge.opengymhealth.androiddata.HealthConnectAvailability
 import com.fitbridge.opengymhealth.androiddata.HealthConnectRepository
 import com.fitbridge.opengymhealth.androiddata.OpenGymStorageRepository
 import com.fitbridge.opengymhealth.androiddata.SettingsStore
+import com.fitbridge.opengymhealth.data.AppReleaseInfo
 import com.fitbridge.opengymhealth.data.DemoDataFactory
 import com.fitbridge.opengymhealth.data.ExerciseCatalog
 import com.fitbridge.opengymhealth.data.FusionEngine
@@ -24,6 +26,7 @@ import com.fitbridge.opengymhealth.model.OpenGymDataset
 import com.fitbridge.opengymhealth.model.SavedAiReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -67,6 +71,16 @@ data class MainUiState(
     val lastSyncSummary: String = "",
     val isRunningDiagnostic: Boolean = false,
     val diagnosticDumpText: String = "",
+    val availableUpdate: AppReleaseInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val updateStatusText: String = "",
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float = 0f,
+    val updateDownloadedBytes: Long = 0L,
+    val updateTotalBytes: Long = 0L,
+    val downloadedApkPath: String? = null,
+    val needsInstallPermission: Boolean = false,
     val statusBanner: String? = null
 )
 
@@ -76,8 +90,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val hcRepo = HealthConnectRepository(application)
     private val geminiClient = GeminiClient()
     private val cloudSyncClient = CloudSyncClient()
+    private val updateManager = AppUpdateManager(application)
     private lateinit var ogRepo: OpenGymStorageRepository
     private var lastAutoSyncAtMs: Long = 0L
+    private var updateDownloadJob: Job? = null
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -130,6 +146,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     recomputeFusion()
                 }
+            }
+
+            if (savedSettings.autoCheckUpdates &&
+                System.currentTimeMillis() - settingsStore.getLastUpdateCheckMs() >= 6 * 3_600_000L
+            ) {
+                checkForUpdates(manual = false)
             }
         }
     }
@@ -605,5 +627,161 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             customQuestion = s.customQuestion
         )
         _uiState.update { it.copy(builtPromptPreview = built) }
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_uiState.value.isCheckingUpdate) return
+        _uiState.update { it.copy(isCheckingUpdate = true) }
+        viewModelScope.launch {
+            val res = updateManager.checkForUpdate(BuildConfig.VERSION_NAME)
+            settingsStore.setLastUpdateCheckMs(System.currentTimeMillis())
+            res.onSuccess { release ->
+                if (release != null) {
+                    val prevTag = _uiState.value.availableUpdate?.tagName
+                    val shouldShow = manual || release.tagName != _uiState.value.settings.ignoredUpdateTag
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = release,
+                            downloadedApkPath = if (prevTag == release.tagName) it.downloadedApkPath else null,
+                            updateStatusText = "发现新版本 ${release.tagName}",
+                            showUpdateDialog = shouldShow || it.showUpdateDialog,
+                            statusBanner = if (manual) "发现新版本 ${release.tagName}" else null
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            downloadedApkPath = null,
+                            updateStatusText = "当前已是最新版本 v${BuildConfig.VERSION_NAME}",
+                            statusBanner = if (manual) "当前已是最新版本 v${BuildConfig.VERSION_NAME}" else null
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        updateStatusText = "检查更新失败：${err.message}",
+                        statusBanner = if (manual) "检查更新失败：${err.message}" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_uiState.value.availableUpdate != null) {
+            _uiState.update { it.copy(showUpdateDialog = true) }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(showUpdateDialog = false) }
+    }
+
+    fun ignoreAvailableUpdate() {
+        val tag = _uiState.value.availableUpdate?.tagName ?: return
+        updateSettings { it.copy(ignoredUpdateTag = tag) }
+        _uiState.update { it.copy(showUpdateDialog = false) }
+    }
+
+    fun startDownloadUpdate() {
+        val release = _uiState.value.availableUpdate ?: return
+        updateDownloadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isDownloadingUpdate = true,
+                updateDownloadProgress = 0f,
+                updateDownloadedBytes = 0L,
+                updateTotalBytes = release.assetSizeBytes,
+                downloadedApkPath = null,
+                needsInstallPermission = false,
+                updateStatusText = "正在下载 ${release.tagName}..."
+            )
+        }
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                val res = updateManager.downloadApk(
+                    release = release,
+                    mirrorPrefix = _uiState.value.settings.updateMirrorPrefix
+                ) { downloaded, total ->
+                    val effectiveTotal = if (total > 0L) total else release.assetSizeBytes
+                    val pct = if (effectiveTotal > 0L) (downloaded.toFloat() / effectiveTotal.toFloat()).coerceIn(0f, 1f) else 0f
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadedBytes = downloaded,
+                            updateTotalBytes = effectiveTotal,
+                            updateDownloadProgress = pct
+                        )
+                    }
+                }
+                res.onSuccess { file ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateDownloadProgress = 1f,
+                            downloadedApkPath = file.absolutePath,
+                            updateStatusText = "下载完成，准备安装..."
+                        )
+                    }
+                    installDownloadedApk()
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateStatusText = "下载失败：${err.message}",
+                            statusBanner = "下载更新失败：${err.message}"
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateStatusText = "已取消下载"
+                    )
+                }
+                throw e
+            }
+        }
+    }
+
+    fun cancelDownloadUpdate() {
+        updateDownloadJob?.cancel()
+    }
+
+    fun installDownloadedApk() {
+        val path = _uiState.value.downloadedApkPath ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            _uiState.update {
+                it.copy(
+                    downloadedApkPath = null,
+                    statusBanner = "安装包缓存已过期，请重新下载"
+                )
+            }
+            return
+        }
+        if (!updateManager.canInstallPackages()) {
+            _uiState.update {
+                it.copy(
+                    needsInstallPermission = true,
+                    statusBanner = "请开启「允许来自此来源的应用」，返回后点击「立即安装」"
+                )
+            }
+            runCatching {
+                getApplication<Application>().startActivity(updateManager.createUnknownSourcesSettingsIntent())
+            }
+            return
+        }
+        _uiState.update { it.copy(needsInstallPermission = false) }
+        runCatching {
+            getApplication<Application>().startActivity(updateManager.createInstallApkIntent(file))
+        }.onFailure { err ->
+            _uiState.update { it.copy(statusBanner = "拉起安装器失败：${err.message}") }
+        }
     }
 }

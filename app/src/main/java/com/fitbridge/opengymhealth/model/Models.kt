@@ -306,5 +306,8 @@ data class AppSettings(
     val demoMode: Boolean = false,
     val syncUrl: String = "",
     val syncToken: String = "",
-    val autoSyncOnRefresh: Boolean = true
+    val autoSyncOnRefresh: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val ignoredUpdateTag: String = "",
+    val updateMirrorPrefix: String = ""
 )

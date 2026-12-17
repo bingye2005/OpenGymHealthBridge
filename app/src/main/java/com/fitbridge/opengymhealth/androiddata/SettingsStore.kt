@@ -20,22 +20,26 @@ class SettingsStore(context: Context) {
             ?: "https://generativelanguage.googleapis.com"
         val rawSyncUrl = prefs.getString("sync_url", "") ?: ""
         val rawSyncToken = prefs.getString("sync_token", "") ?: ""
+        val rawMirrorPrefix = prefs.getString("update_mirror_prefix", "") ?: ""
 
         val cleanApiKey = InputSanitizer.sanitizeHeaderSecret(rawApiKey)
         val cleanBaseUrl = InputSanitizer.sanitizeUrl(rawBaseUrl, "https://generativelanguage.googleapis.com")
         val cleanSyncUrl = InputSanitizer.sanitizeUrl(rawSyncUrl, "")
         val cleanSyncToken = InputSanitizer.sanitizeSyncToken(rawSyncToken)
+        val cleanMirrorPrefix = InputSanitizer.sanitizeUrl(rawMirrorPrefix, "")
 
         if (cleanApiKey != rawApiKey ||
             cleanBaseUrl != rawBaseUrl ||
             cleanSyncUrl != rawSyncUrl ||
-            cleanSyncToken != rawSyncToken
+            cleanSyncToken != rawSyncToken ||
+            cleanMirrorPrefix != rawMirrorPrefix
         ) {
             prefs.edit()
                 .putString("api_key", cleanApiKey)
                 .putString("base_url", cleanBaseUrl)
                 .putString("sync_url", cleanSyncUrl)
                 .putString("sync_token", cleanSyncToken)
+                .putString("update_mirror_prefix", cleanMirrorPrefix)
                 .apply()
         }
 
@@ -53,7 +57,10 @@ class SettingsStore(context: Context) {
             demoMode = prefs.getBoolean("demo_mode", false),
             syncUrl = cleanSyncUrl,
             syncToken = cleanSyncToken,
-            autoSyncOnRefresh = prefs.getBoolean("auto_sync_on_refresh", true)
+            autoSyncOnRefresh = prefs.getBoolean("auto_sync_on_refresh", true),
+            autoCheckUpdates = prefs.getBoolean("auto_check_updates", true),
+            ignoredUpdateTag = prefs.getString("ignored_update_tag", "") ?: "",
+            updateMirrorPrefix = cleanMirrorPrefix
         )
     }
 
@@ -62,6 +69,7 @@ class SettingsStore(context: Context) {
         val cleanBaseUrl = InputSanitizer.sanitizeUrl(s.baseUrl, "https://generativelanguage.googleapis.com")
         val cleanSyncUrl = InputSanitizer.sanitizeUrl(s.syncUrl, "")
         val cleanSyncToken = InputSanitizer.sanitizeSyncToken(s.syncToken)
+        val cleanMirrorPrefix = InputSanitizer.sanitizeUrl(s.updateMirrorPrefix, "")
 
         prefs.edit()
             .putString("api_key", cleanApiKey)
@@ -78,7 +86,16 @@ class SettingsStore(context: Context) {
             .putString("sync_url", cleanSyncUrl)
             .putString("sync_token", cleanSyncToken)
             .putBoolean("auto_sync_on_refresh", s.autoSyncOnRefresh)
+            .putBoolean("auto_check_updates", s.autoCheckUpdates)
+            .putString("ignored_update_tag", s.ignoredUpdateTag.trim())
+            .putString("update_mirror_prefix", cleanMirrorPrefix)
             .apply()
+    }
+
+    fun getLastUpdateCheckMs(): Long = prefs.getLong("last_update_check_ms", 0L)
+
+    fun setLastUpdateCheckMs(ms: Long) {
+        prefs.edit().putLong("last_update_check_ms", ms).apply()
     }
 
     fun loadReports(): List<SavedAiReport> {
