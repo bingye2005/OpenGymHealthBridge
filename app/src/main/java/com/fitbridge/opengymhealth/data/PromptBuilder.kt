@@ -29,8 +29,8 @@ object PromptBuilder {
             你是一位拥有 NSCA-CSCS（体能训练专家）与运动生理学背景的中文私人力量与体能教练。
             用户使用智能手表/手环（经 Android Health Connect 同步）记录心率、睡眠、HRV 与有氧活动，同时使用开源软件 openGym 记录力量训练动作、重量、组数与 RPE/RIR。
             严格规范：
-            1. 只基于下方提供的真实数值进行分析，绝不编造任何未提供的心率、HRV、血氧、重量或日期；若某项指标显示“暂无数据”，请明确说明“当前数据缺失，建议在 OPPO 健康/Health Connect 中开启该项同步”，不要猜测。
-            2. 结合“训练负荷（容量/肌群/RPE/心率区间）”与“恢复状态（前夜深睡/REM、静息心率、HRV）”做交叉因果归因。
+            1. 只基于下方提供的真实数值进行分析，绝不编造任何未提供的心率、HRV、呼吸频率、血氧、重量或日期；若某项指标标注为“设备未写入”，无需反复建议开启该项同步，直接改用夜间心率 P10、呼吸频率、1 分钟心率恢复（HRR1）与深睡/REM 评估恢复。
+            2. 结合“训练负荷（容量/肌群/RPE/心率区间/逐组心率）”与“恢复状态（前夜深睡/REM、静息/夜间心率、呼吸频率、HRR1、HRV）”做交叉因果归因。
             3. 输出结构清晰、可直接执行的中文 Markdown 建议（包含：核心发现、强度与恢复诊断、肌群平衡与渐进超负荷建议、下一次训练具体调整清单）。
         """.trimIndent()
 
@@ -46,15 +46,25 @@ object PromptBuilder {
         sb.appendLine("## 1. 周期总览 KPI")
         sb.appendLine("- 力量训练次数：${report.totalWorkouts} 次 | 正式工作组数：${report.totalWorkingSets} 组 | 总训练容量：${report.totalTonnageKg.roundToInt()} kg")
         sb.appendLine("- 手表独立有氧/其他记录：${report.watchOnlyExercises.size} 次")
-        sb.appendLine("- 平均每晚睡眠：${report.avgSleepMinutes?.let { String.format("%.1f 小时", it / 60.0) } ?: "暂无数据"}")
+        val sleepLine = buildString {
+            append("- 平均每晚睡眠：")
+            append(report.avgSleepMinutes?.let { String.format("%.1f 小时", it / 60.0) } ?: "暂无数据")
+            report.avgRespiratoryRateRpm?.let {
+                append(" | 平均呼吸频率：${String.format("%.1f 次/分", it)}")
+            }
+        }
+        sb.appendLine(sleepLine)
         val rhrLine = buildString {
             append("- 平均静息心率：")
             append(report.avgRestingHr?.let { "${it.roundToInt()} bpm" } ?: "暂无数据")
             if (report.avgRestingHr == null && report.avgEstimatedSleepHr != null) {
                 append("（夜间心率P10推算参考：${report.avgEstimatedSleepHr.roundToInt()} bpm）")
             }
-            append(" | 平均 HRV(RMSSD)：")
-            append(report.avgHrvMs?.let { String.format("%.1f ms", it) } ?: "暂无数据")
+            if (report.avgHrvMs != null) {
+                append(" | 平均 HRV(RMSSD)：${String.format("%.1f ms", report.avgHrvMs)}")
+            } else {
+                append(" | HRV(RMSSD)：设备未写入 Health Connect（改用夜间心率/呼吸频率/HRR1评估）")
+            }
         }
         sb.appendLine(rhrLine)
         sb.appendLine("- 日均步数：${report.avgSteps?.let { "${it.roundToInt()} 步" } ?: "暂无数据"} | 最新体重：${report.latestWeightKg?.let { String.format("%.1f kg", it) } ?: "暂无数据"}")
@@ -131,10 +141,14 @@ object PromptBuilder {
                     d.estimatedSleepHrBpm != null -> "RHR:-(夜推${d.estimatedSleepHrBpm.roundToInt()})"
                     else -> "RHR:-"
                 }
-                val hrv = d.hrvRmssdMs?.let { "HRV:${it.roundToInt()}" } ?: "HRV:-"
+                val hasAnyHrv = report.avgHrvMs != null || d.hrvRmssdMs != null
+                val hrvPart = if (hasAnyHrv) {
+                    " | " + (d.hrvRmssdMs?.let { "HRV:${it.roundToInt()}" } ?: "HRV:-")
+                } else ""
+                val respPart = d.respiratoryRateRpm?.let { " | 呼:${String.format("%.1f", it)}" } ?: ""
                 val steps = d.steps?.let { "步:${it}" } ?: "步:-"
-                val spo2 = d.spo2Pct?.let { "SpO2:${String.format("%.0f", it)}%" } ?: ""
-                sb.appendLine("- ${d.dateIso} | $sl | $rhr | $hrv | $steps ${if (spo2.isNotEmpty()) "| $spo2" else ""}")
+                val spo2 = d.spo2Pct?.let { " | SpO2:${String.format("%.0f", it)}%" } ?: ""
+                sb.appendLine("- ${d.dateIso} | $sl | $rhr$hrvPart$respPart | $steps$spo2")
             }
         }
 

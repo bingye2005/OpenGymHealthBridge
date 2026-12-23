@@ -4,12 +4,14 @@ import com.fitbridge.opengymhealth.data.DemoDataFactory
 import com.fitbridge.opengymhealth.data.FusionEngine
 import com.fitbridge.opengymhealth.data.PromptBuilder
 import com.fitbridge.opengymhealth.model.AnalysisPreset
+import com.fitbridge.opengymhealth.model.DailyHealthSummary
 import com.fitbridge.opengymhealth.model.HealthConnectSnapshot
 import com.fitbridge.opengymhealth.model.HeartRatePoint
 import com.fitbridge.opengymhealth.model.OpenGymDataset
 import com.fitbridge.opengymhealth.model.OpenGymExerciseEntry
 import com.fitbridge.opengymhealth.model.OpenGymSet
 import com.fitbridge.opengymhealth.model.OpenGymWorkout
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -126,5 +128,28 @@ class PromptBuilderTest {
         assertTrue(built.userPrompt.contains("逐组心率对齐:2组"))
         assertTrue(built.userPrompt.contains("♥140/140"))
         assertTrue(built.userPrompt.contains("休116s→108"))
+    }
+
+    @Test
+    fun build_includesRespiratoryRateAndHandlesMissingHrvCleanly() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val day = LocalDate.of(2026, 12, 23)
+        val now = day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val hc = HealthConnectSnapshot(
+            dailySummaries = listOf(
+                DailyHealthSummary(
+                    dateIso = day.toString(),
+                    steps = 6500,
+                    respiratoryRateRpm = 14.8,
+                    spo2Pct = 98.0
+                )
+            )
+        )
+        val report = FusionEngine.fuse(OpenGymDataset(), hc, rangeDays = 7, nowMs = now, zoneId = zone)
+        val built = PromptBuilder.build(report, AnalysisPreset.RECOVERY_FATIGUE, zoneId = zone)
+        assertTrue(built.userPrompt.contains("平均呼吸频率：14.8 次/分"))
+        assertTrue(built.userPrompt.contains("呼:14.8"))
+        assertTrue(built.userPrompt.contains("设备未写入 Health Connect"))
+        assertFalse(built.userPrompt.contains("HRV:-"))
     }
 }

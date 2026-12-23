@@ -44,7 +44,7 @@ class CloudSyncClient {
             val req = Request.Builder()
                 .url("$baseUrl/sync")
                 .addHeader("Authorization", "Bearer $token")
-                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.0")
+                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.1")
                 .post(payloadJson.toRequestBody(jsonMedia))
                 .build()
 
@@ -74,7 +74,7 @@ class CloudSyncClient {
         runCatching {
             val healthReq = Request.Builder()
                 .url("$baseUrl/health")
-                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.0")
+                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.1")
                 .get()
                 .build()
             client.newCall(healthReq).execute().use { resp ->
@@ -88,7 +88,7 @@ class CloudSyncClient {
             val metaReq = Request.Builder()
                 .url("$baseUrl/latest/meta")
                 .addHeader("Authorization", "Bearer $token")
-                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.0")
+                .addHeader("User-Agent", "OpenGymHealthBridge/1.3.1")
                 .get()
                 .build()
             client.newCall(metaReq).execute().use { resp ->

@@ -2,7 +2,7 @@
 
 [![Android CI](https://img.shields.io/badge/Android-minSdk%2028%20%7C%20targetSdk%2036-3DDC84?logo=android&logoColor=white)](.github/workflows/android-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/Release-v1.3.0-teal)](CHANGELOG.md)
+[![Latest Release](https://img.shields.io/badge/Release-v1.3.1-teal)](CHANGELOG.md)
 
 **不用在手表上装任何第三方 App**，把 **智能手表（经 Android Health Connect）的高频生理数据** 与开源力量训练工具 **[openGym](https://github.com/DuarteSantos8/openGym)** 的 **精确训练组/重量记录** 按时间轴融合对齐，精准切出**每一组动作的发力心率与组间回落**，并一键打包交给 AI（Gemini 等大模型）做 NSCA-CSCS 视角深度复盘。
 
@@ -26,8 +26,8 @@
 - **Health Connect 官方去重与防误判 (`v1.1.2`)**
   - 每日步数与热量使用 `aggregateGroupByPeriod(Period.ofDays(1))`，彻底避免「手机 + 手表双计步」以及厂商同时写逐分钟切片与汇总切片导致的热量翻倍；
   - 睡眠计算扣除 `awake` 清醒阶段并合并同一晚拆分的跨夜分段。
-- **夜间心率 P10 推算静息心率 (`v1.1.0`)**
-  - 当部分手表生态未向 Health Connect 写入原生 `RestingHeartRateRecord` 或 `HRV` 时，自动从夜间睡眠段心率采样（`>=20` 点）提取 P10 分位作为静息心率参考，不编造缺失字段。
+- **夜间心率 P10 推算静息心率 & 呼吸频率恢复监测 (`v1.1.0` / `v1.3.1`)**
+  - 当部分手表生态未向 Health Connect 写入原生 `RestingHeartRateRecord` 或 `HRV` 时，自动从夜间睡眠段心率采样（`>=20` 点）提取 P10 分位作为静息心率参考，并接入 `RespiratoryRateRecord`（呼吸频率，次/分）辅助判断恢复状态与疲劳预警，且不再反复提示开启设备不支持的 HRV 同步。
 - **openGym 零打扰自动读取**
   - 一次性通过 SAF 授权绑定 openGym 的「自动备份文件夹」（`Documents/openGym` 等），自动识别最新 `opengym-backup-*.json`，也支持手动导入 `.json` / `.zip` / `.csv`（内置 5,632 个双语动作库）。
 - **AI 教练模式二选一（支持离线与零 API Key）**

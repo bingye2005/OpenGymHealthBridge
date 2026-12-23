@@ -546,6 +546,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             put("avgRestingHr", report?.avgRestingHr ?: JSONObject.NULL)
             put("avgEstimatedSleepHr", report?.avgEstimatedSleepHr ?: JSONObject.NULL)
             put("avgHrvMs", report?.avgHrvMs ?: JSONObject.NULL)
+            put("avgRespiratoryRateRpm", report?.avgRespiratoryRateRpm ?: JSONObject.NULL)
             put("avgSteps", report?.avgSteps ?: JSONObject.NULL)
             put("latestWeightKg", report?.latestWeightKg ?: JSONObject.NULL)
             put("openGymSource", state.openGymDataset.sourceLabel)

@@ -143,6 +143,7 @@ data class DailyHealthSummary(
     val estimatedSleepHrBpm: Double? = null,
     val hrvRmssdMs: Double? = null,
     val spo2Pct: Double? = null,
+    val respiratoryRateRpm: Double? = null,
     val weightKg: Double? = null,
     val bodyFatPct: Double? = null,
     val sleep: SleepRecordSummary? = null
@@ -271,6 +272,7 @@ data class FusionReport(
     val avgRestingHr: Double?,
     val avgEstimatedSleepHr: Double? = null,
     val avgHrvMs: Double?,
+    val avgRespiratoryRateRpm: Double? = null,
     val avgSteps: Double?,
     val latestWeightKg: Double?
 )

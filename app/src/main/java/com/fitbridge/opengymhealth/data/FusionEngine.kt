@@ -167,6 +167,7 @@ object FusionEngine {
         val rhrList = filteredDaily.mapNotNull { it.restingHrBpm }
         val estRhrList = filteredDaily.mapNotNull { it.estimatedSleepHrBpm }
         val hrvList = filteredDaily.mapNotNull { it.hrvRmssdMs }
+        val respList = filteredDaily.mapNotNull { it.respiratoryRateRpm }
         val stepList = filteredDaily.mapNotNull { it.steps?.toDouble() }
 
         val latestWeight = (healthConnect.bodyWeights + openGym.bodyWeights)
@@ -189,6 +190,7 @@ object FusionEngine {
             avgRestingHr = if (rhrList.isNotEmpty()) rhrList.average() else null,
             avgEstimatedSleepHr = if (estRhrList.isNotEmpty()) estRhrList.average() else null,
             avgHrvMs = if (hrvList.isNotEmpty()) hrvList.average() else null,
+            avgRespiratoryRateRpm = if (respList.isNotEmpty()) respList.average() else null,
             avgSteps = if (stepList.isNotEmpty()) stepList.average() else null,
             latestWeightKg = latestWeight
         )
@@ -343,6 +345,8 @@ object FusionEngine {
 
         val rhrValues = daily.mapNotNull { it.restingHrBpm }.sorted()
         val medianRhr = if (rhrValues.isNotEmpty()) rhrValues[rhrValues.size / 2] else null
+        val respValues = daily.mapNotNull { it.respiratoryRateRpm }.sorted()
+        val medianResp = if (respValues.size >= 3) respValues[respValues.size / 2] else null
 
         for (aw in aligned) {
             val vol = aw.workout.totalVolumeKg
@@ -351,12 +355,16 @@ object FusionEngine {
                 if (sleepMin >= 420) wellSlept.add(vol) else shortSleep.add(vol)
             }
             val dayRhr = aw.sameDayRecovery?.restingHrBpm
+            val dayResp = aw.sameDayRecovery?.respiratoryRateRpm
             val highRpe = (aw.workout.avgRpe ?: 0.0) >= 8.5
             if (sleepMin != null && sleepMin < 360) {
                 alerts.add("${aw.workout.dateIso}「${aw.workout.name}」前夜睡眠仅 ${(sleepMin / 60.0).round1()} 小时，建议关注恢复")
             }
             if (medianRhr != null && dayRhr != null && dayRhr - medianRhr >= 5.0 && (highRpe || vol > 0)) {
                 alerts.add("${aw.workout.dateIso} 静息心率 ${dayRhr.roundToInt()} bpm（高于近期中位 ${medianRhr.roundToInt()} bpm）")
+            }
+            if (medianResp != null && dayResp != null && dayResp - medianResp >= 2.0) {
+                alerts.add("${aw.workout.dateIso} 呼吸频率 ${String.format("%.1f", dayResp)} 次/分（高于近期中位 ${String.format("%.1f", medianResp)} 次/分，建议关注恢复）")
             }
         }
 

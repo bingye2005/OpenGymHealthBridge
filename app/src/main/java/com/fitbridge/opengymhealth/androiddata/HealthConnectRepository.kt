@@ -13,6 +13,7 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -59,6 +60,7 @@ class HealthConnectRepository(private val context: Context) {
             HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+            HealthPermission.getReadPermission(RespiratoryRateRecord::class),
             HealthPermission.getReadPermission(StepsRecord::class),
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
@@ -73,6 +75,7 @@ class HealthConnectRepository(private val context: Context) {
             HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) to "心率变异性 (HRV)",
             HealthPermission.getReadPermission(SleepSessionRecord::class) to "睡眠与分期",
             HealthPermission.getReadPermission(OxygenSaturationRecord::class) to "血氧饱和度 (SpO2)",
+            HealthPermission.getReadPermission(RespiratoryRateRecord::class) to "呼吸频率 (次/分)",
             HealthPermission.getReadPermission(StepsRecord::class) to "步数",
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) to "活动消耗热量",
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) to "总消耗热量",
@@ -354,6 +357,19 @@ class HealthConnectRepository(private val context: Context) {
             }.onFailure { warnings.add("血氧读取失败: ${it.message}") }
         }
 
+        val respByDay = HashMap<String, MutableList<Double>>()
+        if (granted.contains(HealthPermission.getReadPermission(RespiratoryRateRecord::class))) {
+            runCatching {
+                readAllRecords(client, RespiratoryRateRecord::class, filter).forEach { rec ->
+                    if (rec.rate in 4.0..50.0) {
+                        trackOrigin(rec.metadata.dataOrigin.packageName)
+                        val d = rec.time.atZone(zone).toLocalDate().toString()
+                        respByDay.getOrPut(d) { ArrayList() }.add(rec.rate)
+                    }
+                }
+            }.onFailure { warnings.add("呼吸频率读取失败: ${it.message}") }
+        }
+
         val bodyWeights = ArrayList<BodyWeightEntry>()
         val weightByDay = HashMap<String, Double>()
         if (granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) {
@@ -449,6 +465,7 @@ class HealthConnectRepository(private val context: Context) {
                 restingHrBpm = rhrByDay[d]?.average(),
                 hrvRmssdMs = hrvByDay[d]?.average(),
                 spo2Pct = spo2ByDay[d]?.average(),
+                respiratoryRateRpm = respByDay[d]?.average(),
                 weightKg = weightByDay[d],
                 bodyFatPct = bodyFatByDay[d],
                 sleep = sleepByDay[d]
@@ -538,6 +555,9 @@ class HealthConnectRepository(private val context: Context) {
             { it.startTime.toEpochMilli() to it.endTime.toEpochMilli() }
         )
         probe("OxygenSaturationRecord", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class,
+            { it.time.toEpochMilli() to it.time.toEpochMilli() }
+        )
+        probe("RespiratoryRateRecord", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class,
             { it.time.toEpochMilli() to it.time.toEpochMilli() }
         )
         val stepRecs = probe("StepsRecord", HealthPermission.getReadPermission(StepsRecord::class), StepsRecord::class,
